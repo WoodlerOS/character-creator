@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F5F4F1">
+<title>Character Creator</title>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root {
+    --page-bg: #F5F4F1;
+    --ink: #1F151E;
+    --sea: #203B59;
+    --line: rgba(31,21,30,0.10);
+    --shadow: 0 8px 24px rgba(31,21,30,0.10);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--page-bg); color: var(--ink); font-family: "Source Serif 4", "Petrona", Georgia, serif; }
+  #root { min-height: 100vh; padding: env(safe-area-inset-top) 1rem 2rem; max-width: 640px; margin: 0 auto; }
+  h1 { font-weight: 500; font-size: 1.6rem; margin: 1.2rem 0 0.4rem; text-align: center; }
+  .sub { text-align: center; color: rgba(31,21,30,0.55); font-size: 0.9rem; margin-bottom: 1.4rem; }
+  .toolbar { display: flex; gap: 0.6rem; margin-bottom: 1.2rem; }
+  button {
+    font-family: inherit; border: none; border-radius: 12px; padding: 0.75rem 1rem;
+    font-size: 0.95rem; font-weight: 600; cursor: pointer; background: var(--sea); color: white;
+  }
+  button.secondary { background: rgba(31,21,30,0.08); color: var(--ink); }
+  button:active { transform: scale(0.97); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: white;
+    border-radius: 16px;
+    padding: 1rem 0.8rem;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--line);
+    text-align: center;
+    position: relative;
+    aspect-ratio: 1 / 1.05;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .icon { font-size: 2.6rem; line-height: 1; }
+  .name { font-weight: 650; font-size: 1.05rem; margin: 0.3rem 0 0.1rem; word-break: break-word; }
+  .type { font-size: 0.75rem; color: rgba(31,21,30,0.5); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stats { display: flex; justify-content: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.75rem; margin-top: 0.4rem; }
+  .stat { background: rgba(31,21,30,0.06); padding: 0.2rem 0.45rem; border-radius: 6px; }
+  .del {
+    position: absolute; top: 6px; right: 6px;
+    width: 24px; height: 24px; border-radius: 50%; background: #85301C; color: white;
+    font-size: 14px; display: flex; align-items: center; justify-content: center; border: none;
+  }
+  .empty { text-align: center; color: rgba(31,21,30,0.4); margin-top: 3rem; grid-column: 1 / -1; }
+  /* Form sheet */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(31,21,30,0.45);
+    display: flex; align-items: flex-end; justify-content: center; z-index: 50;
+  }
+  .sheet {
+    background: white; width: 100%; max-width: 520px; border-radius: 20px 20px 0 0;
+    padding: 1.2rem 1.2rem 2rem; max-height: 90vh; overflow-y: auto;
+    box-shadow: 0 -8px 30px rgba(0,0,0,0.12);
+  }
+  label { display: block; margin: 0.9rem 0 0.3rem; font-size: 0.85rem; font-weight: 600; }
+  input, select, textarea {
+    width: 100%; padding: 0.75rem; border-radius: 10px; border: 1px solid var(--line);
+    font-size: 1rem; font-family: inherit; background: #fafafa;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  .form-actions { display: flex; gap: 0.6rem; margin-top: 1.2rem; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const ICONS = {
+  pawn: '♙', knight: '♘', bishop: '♗', rook: '♖', queen: '♕', king: '♔'
+};
+
+const TYPES = ['Pawn', 'Knight', 'Bishop', 'Rook', 'Queen', 'King', 'Custom'];
+
+function App() {
+  const [characters, setCharacters] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ name: '', type: 'Pawn', hp: 10, attack: 5, defense: 3, abilities: '' });
+
+  useEffect(() => {
+    const saved = localStorage.getItem('gameCharacters');
+    if (saved) setCharacters(JSON.parse(saved));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('gameCharacters', JSON.stringify(characters));
+  }, [characters]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ name: '', type: 'Pawn', hp: 10, attack: 5, defense: 3, abilities: '' });
+    setShowForm(true);
+  };
+
+  const openEdit = (c, i) => {
+    setEditing(i);
+    setForm({ ...c });
+    setShowForm(true);
+  };
+
+  const saveChar = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return alert('Name required');
+    const char = { ...form, name: form.name.trim(), hp: Number(form.hp), attack: Number(form.attack), defense: Number(form.defense) };
+    if (editing !== null) {
+      const next = [...characters];
+      next[editing] = char;
+      setCharacters(next);
+    } else {
+      setCharacters([...characters, char]);
+    }
+    setShowForm(false);
+  };
+
+  const deleteChar = (i) => {
+    if (confirm('Delete this character?')) {
+      setCharacters(characters.filter((_, idx) => idx !== i));
+    }
+  };
+
+  const exportExcel = async () => {
+    if (!characters.length) return alert('No characters to export');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Characters');
+    sheet.columns = [
+      { header: 'Name', key: 'name', width: 22 },
+      { header: 'Type', key: 'type', width: 14 },
+      { header: 'HP', key: 'hp', width: 8 },
+      { header: 'Attack', key: 'attack', width: 10 },
+      { header: 'Defense', key: 'defense', width: 10 },
+      { header: 'Abilities', key: 'abilities', width: 40 }
+    ];
+    characters.forEach(c => sheet.addRow(c));
+    sheet.getRow(1).font = { bold: true };
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'characters.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const iconFor = (type) => ICONS[type.toLowerCase()] || '◆';
+
+  return (
+    <>
+      <h1>Character Creator</h1>
+      <div className="sub">Create operators / pieces for your game</div>
+
+      <div className="toolbar">
+        <button onClick={openNew} style={{ flex: 1 }}>+ Create Character</button>
+        <button className="secondary" onClick={exportExcel}>Export Excel</button>
+      </div>
+
+      <div className="grid">
+        {characters.length === 0 && <div className="empty">No characters yet.<br />Tap Create to start.</div>}
+        {characters.map((c, i) => (
+          <div className="card" key={i} onClick={() => openEdit(c, i)}>
+            <button className="del" onClick={(e) => { e.stopPropagation(); deleteChar(i); }}>×</button>
+            <div className="icon">{iconFor(c.type)}</div>
+            <div>
+              <div className="name">{c.name}</div>
+              <div className="type">{c.type}</div>
+            </div>
+            <div className="stats">
+              <span className="stat">HP {c.hp}</span>
+              <span className="stat">Atk {c.attack}</span>
+              <span className="stat">Def {c.defense}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {showForm && (
+        <div className="overlay" onClick={() => setShowForm(false)}>
+          <form className="sheet" onClick={e => e.stopPropagation()} onSubmit={saveChar}>
+            <h2 style={{ margin: '0 0 0.5rem', fontWeight: 500 }}>{editing !== null ? 'Edit' : 'New'} Character</h2>
+
+            <label>Name</label>
+            <input value={form.name} onChange={e => setForm({...form, name: e.target.value})} required autoFocus />
+
+            <label>Type</label>
+            <select value={form.type} onChange={e => setForm({...form, type: e.target.value})}>
+              {TYPES.map(t => <option key={t}>{t}</option>)}
+            </select>
+
+            <label>HP</label>
+            <input type="number" value={form.hp} onChange={e => setForm({...form, hp: e.target.value})} min="1" />
+
+            <label>Attack</label>
+            <input type="number" value={form.attack} onChange={e => setForm({...form, attack: e.target.value})} min="0" />
+
+            <label>Defense</label>
+            <input type="number" value={form.defense} onChange={e => setForm({...form, defense: e.target.value})} min="0" />
+
+            <label>Abilities
